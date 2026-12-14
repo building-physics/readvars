@@ -181,6 +181,37 @@ def test_public_api_lists_and_converts(tmp_path: Path) -> None:
     assert output.read_text(encoding="utf-8").splitlines()[0].startswith("Date/Time,Environment")
 
 
+def test_annual_selection_uses_year_in_mixed_frequency_meter_file(tmp_path: Path) -> None:
+    output = convert(
+        TEST_ESO.with_name("SmallOffice_Dulles.mtr"),
+        tmp_path / "annual.csv",
+        frequency="annual",
+        search="Cooling:Electricity [J]",
+    )
+    assert output.read_text(encoding="utf-8").splitlines() == [
+        "Date/Time,Cooling:Electricity [J](Annual)",
+        "2014,43275117402.32961",
+    ]
+
+
+def test_report_number_six_can_be_a_variable(tmp_path: Path) -> None:
+    source = tmp_path / "older.eso"
+    source.write_text(
+        "Program Version,EnergyPlus\n"
+        "6,1,Environment,Dry Bulb [C] !Hourly\n"
+        "End of Data Dictionary\n"
+        "1,Site,0,0,0,0\n"
+        "2,1,1,1,0,1,0.00,60.00,Monday\n"
+        "6,12.5\n"
+        "End of Data\n",
+        encoding="utf-8",
+    )
+    assert convert(source).read_text(encoding="utf-8").splitlines() == [
+        "Date/Time,Environment:Dry Bulb [C](Hourly)",
+        " 01/01  01:00:00,12.5",
+    ]
+
+
 def test_public_api_rejects_unknown_frequency() -> None:
     with pytest.raises(ValueError, match="Unknown frequency"):
         list_variables(TEST_ESO, frequency="fortnightly")
