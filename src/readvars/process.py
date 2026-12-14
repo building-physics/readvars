@@ -69,7 +69,7 @@ import json
 from pathlib import Path
 import sys
 import time
-from typing import Iterable, NoReturn, TextIO
+from typing import Iterable, NoReturn, Sequence, TextIO
 
 
 NUM_ALLOWED = 255
@@ -1468,6 +1468,7 @@ def convert_modern_read(
                 ",",
                 None,
                 legacy_spacing=False,
+                records=records,
             )
     except OSError as err:
         raise ReadVarsFatal(
@@ -1855,6 +1856,8 @@ def process_data_records(
     separator: str,
     audit: TextIO | None,
     legacy_spacing: bool = True,
+    *,
+    records: Sequence[DictionaryRecord] = (),
 ) -> None:
     """Convert ESO data records into delimited output rows.
 
@@ -1876,6 +1879,8 @@ def process_data_records(
         Legacy audit stream.
     legacy_spacing : bool, default=True
         Preserve historical trailing spaces when ``True``.
+    records : sequence of DictionaryRecord
+        Input dictionary used to identify the calendar-year timestamp and annual variables.
 
     Raises
     ------
@@ -1885,6 +1890,18 @@ def process_data_records(
     out_data = [""] * len(selected)
     out_found = [False] * len(selected)
     track_index = {variable.number: index for index, variable in enumerate(selected)}
+    # Older EnergyPlus files can use report number 6 for an ordinary variable.
+    year_stamp = next(
+        (
+            record.number
+            for record in records
+            if record.variable == "Calendar Year of Simulation" and is_dictionary_time_stamp_record(record)
+        ),
+        None,
+    )
+    annual_only = year_stamp is not None and all(
+        record.frequency.casefold() == "annual" for record in records if record.number in track_index
+    )
 
     no_details = True
     no_month_day = True
@@ -1930,8 +1947,12 @@ def process_data_records(
         except ValueError:
             processing_error(output_file_name, line, audit)
 
-        if line_number == 1:
+        if line_number == 1 or (annual_only and 2 <= line_number <= 5):
             continue
+
+        if current_period and 2 <= line_number <= 4:
+            flush_row(output, current_period, out_data, out_found, separator, legacy_spacing)
+            current_period = ""
 
         if line_number == 2:
             no_details = False
@@ -1987,17 +2008,18 @@ def process_data_records(
                 current_month = MONTHS[month_index]
             continue
 
-        if line_number == 5:
+        if line_number == 5 or line_number == year_stamp:
             if no_details and no_month_day and no_month:
                 try:
                     fields = split_numeric_fields(line, 2)
-                except ValueError:
+                    period = int(fields[1])
+                except (ValueError, OverflowError):
                     processing_error(output_file_name, line, audit)
 
                 if current_period:
                     flush_row(output, current_period, out_data, out_found, separator, legacy_spacing)
 
-                current_period = f"simdays={int(fields[1])}"
+                current_period = str(period) if line_number == year_stamp else f"simdays={period}"
             continue
 
         selected_index = track_index.get(line_number)
@@ -2145,7 +2167,9 @@ def run(argv: list[str]) -> int:
 
         write_header(output, selected, separator, options.fix_header, audit, options.limit_header)
         data_start_index = dictionary_end_index + 2
-        process_data_records(eso_lines, data_start_index, selected, output, output_file_name, separator, audit)
+        process_data_records(
+            eso_lines, data_start_index, selected, output, output_file_name, separator, audit, records=records
+        )
 
     except EarlyExit:
         pass

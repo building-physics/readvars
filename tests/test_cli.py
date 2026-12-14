@@ -84,6 +84,20 @@ def test_read_command_supports_output_and_filters(tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize("arguments", [[], ["read"], ["read", "--frequency", "annual"]], ids=["legacy", "read", "annual-filter"])
+def test_two_year_annual_conversion(tmp_path: Path, arguments: list[str]) -> None:
+    (tmp_path / "eplusout.eso").write_bytes(TEST_ESO.with_name("two_year_annual.eso").read_bytes())
+
+    run_readvars(arguments, cwd=tmp_path)
+
+    lines = (tmp_path / "eplusout.csv").read_text(encoding="utf-8").splitlines()
+    assert [line.rstrip() for line in lines] == [
+        "Date/Time,Environment:Site Outdoor Air Drybulb Temperature [C](Annual)",
+        "2017,9.760305365296805",
+        "2018,9.760776255707764",
+    ]
+
+
 def test_read_command_can_disable_legacy_header_limit(tmp_path: Path) -> None:
     long_key = "K" * 150
     input_file = tmp_path / "long-header.eso"
