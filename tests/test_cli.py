@@ -53,6 +53,22 @@ def test_list_command_filters_timestamp_records() -> None:
     assert [row["number"] for row in rows] == [7, 8, 9]
 
 
+@pytest.mark.parametrize("frequency", ["detail", "detailed"])
+def test_detailed_filter_reads_each_call_records(tmp_path: Path, frequency: str) -> None:
+    source = tmp_path / "detailed.eso"
+    source.write_text(TEST_ESO.read_text(encoding="utf-8").replace("!Hourly", "!Each Call"), encoding="utf-8")
+
+    listed = run_readvars(["list", str(source), "--frequency", frequency, "--format", "json"])
+    assert [row["number"] for row in json.loads(listed.stdout)] == [7, 8]
+
+    run_readvars(["read", str(source), "--frequency", frequency])
+    assert source.with_suffix(".csv").read_text(encoding="utf-8").splitlines() == [
+        "Date/Time,Environment:Outdoor Dry Bulb [C](Each Call),ZONE ONE:Zone Mean Air Temperature [C](Each Call)",
+        " 01/01  01:00:00,-5.0,20.0",
+        " 01/01  02:00:00,-4.0,21.0",
+    ]
+
+
 def test_read_command_converts_everything_by_default(tmp_path: Path) -> None:
     input_file = tmp_path / "eplusout.eso"
     input_file.write_bytes(TEST_ESO.read_bytes())

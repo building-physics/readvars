@@ -101,8 +101,8 @@ FREQUENCY_ALIASES = {
 MODERN_FREQUENCY_ALIASES = {
     "timestep": {"timestep", "time step", "time-step"},
     "time-step": {"timestep", "time step", "time-step"},
-    "detailed": {"detailed"},
-    "detail": {"detailed"},
+    "detailed": {"detailed", "each call"},
+    "detail": {"detailed", "each call"},
     "hourly": {"hourly"},
     "daily": {"daily"},
     "monthly": {"monthly"},
